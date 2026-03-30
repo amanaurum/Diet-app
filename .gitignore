@@ -1,0 +1,27 @@
+# Flutter
+app/build/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/.dart_tool/
+app/pubspec.lock
+
+# Python / FastAPI
+backend/__pycache__/
+backend/**/__pycache__/
+backend/*.pyc
+backend/.venv/
+backend/venv/
+backend/.env
+backend/*.egg-info/
+backend/dist/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# macOS
+.DS_Store
+
+# Netlify
+.netlify/
