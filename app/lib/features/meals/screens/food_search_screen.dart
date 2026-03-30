@@ -8,6 +8,7 @@ import '../../../core/router/app_router.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../home/providers/home_provider.dart';
 import '../models/food_item.dart';
+import '../data/dish_compositions.dart';
 
 /// Search provider with debouncing.
 final _searchQueryProvider = StateProvider<String>((ref) => '');
@@ -22,6 +23,12 @@ final _searchResultsProvider = FutureProvider.autoDispose<List<FoodItem>>((ref) 
       .ilike('name', '%$query%')
       .limit(30);
   return (results as List).map((r) => FoodItem.fromJson(r as Map<String, dynamic>)).toList();
+});
+
+/// Synchronous composite dish lookup — no async needed, all data is local.
+final _compositeResultsProvider = Provider.autoDispose<List<CompositeDish>>((ref) {
+  final query = ref.watch(_searchQueryProvider);
+  return DishCompositions.search(query);
 });
 
 class FoodSearchScreen extends ConsumerStatefulWidget {
@@ -43,41 +50,42 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final resultsAsync = ref.watch(_searchResultsProvider);
+    final resultsAsync  = ref.watch(_searchResultsProvider);
+    final compositeDishes = ref.watch(_compositeResultsProvider);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface0,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface0,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: AppColors.textPrimary),
           onPressed: () => context.pop(),
         ),
         title: TextField(
           controller: _searchCtrl,
           autofocus: true,
+          style: AppTypography.bodyMd.copyWith(color: AppColors.textPrimary),
           decoration: InputDecoration(
-            hintText: 'Search food (e.g. dal, roti, idli...)',
-            hintStyle: AppTypography.bodyMd.copyWith(color: AppColors.neutral300),
+            hintText: 'Search food (e.g. pav bhaji, idli, dal...)',
+            hintStyle: AppTypography.bodyMd.copyWith(color: AppColors.textTertiary),
             border: InputBorder.none,
           ),
-          style: AppTypography.bodyMd,
           onChanged: (v) {
             ref.read(_searchQueryProvider.notifier).state = v.trim();
           },
         ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: AppColors.neutral100),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, color: AppColors.surface300),
         ),
       ),
       body: resultsAsync.when(
         data: (foods) {
-          if (foods.isEmpty && _searchCtrl.text.isNotEmpty) {
-            return _EmptyState(query: _searchCtrl.text);
-          }
-          if (foods.isEmpty && _searchCtrl.text.isEmpty) {
+          final hasQuery   = _searchCtrl.text.isNotEmpty;
+          final hasResults = foods.isNotEmpty || compositeDishes.isNotEmpty;
+
+          if (!hasQuery) {
             return _SearchHints(
               onSearch: (q) {
                 _searchCtrl.text = q;
@@ -85,22 +93,88 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
               },
             );
           }
-          return ListView.separated(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            itemCount: foods.length,
-            separatorBuilder: (_, __) =>
-                const Divider(height: 1, indent: 68, color: AppColors.neutral100),
-            itemBuilder: (_, i) => _FoodRow(
-              food: foods[i],
-              onTap: () => _showPortionPicker(context, ref, foods[i]),
-            ),
+          if (!hasResults) {
+            return _EmptyState(query: _searchCtrl.text);
+          }
+
+          return CustomScrollView(
+            slivers: [
+              // ── Composite dishes (local, instant) ─────────────────────────
+              if (compositeDishes.isNotEmpty) ...[
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                    child: Row(
+                      children: [
+                        const Text('🍽️', style: TextStyle(fontSize: 14)),
+                        const SizedBox(width: 6),
+                        Text('Composite Dishes',
+                          style: AppTypography.labelSm.copyWith(
+                            color: AppColors.neon500,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.neon500.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text('BREAKS DOWN',
+                            style: AppTypography.labelSm.copyWith(
+                              color: AppColors.neon500, fontSize: 9,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (_, i) => _CompositeDishCard(
+                      dish: compositeDishes[i],
+                      onTap: () => _showCompositePicker(context, ref, compositeDishes[i]),
+                    ),
+                    childCount: compositeDishes.length,
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Divider(height: 24, indent: 20, endIndent: 20,
+                    color: AppColors.surface300),
+                ),
+              ],
+
+              // ── Regular food items (from Supabase) ────────────────────────
+              if (foods.isNotEmpty) ...[
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                    child: Text('Individual foods',
+                      style: AppTypography.labelSm.copyWith(color: AppColors.textTertiary),
+                    ),
+                  ),
+                ),
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (_, i) => _FoodRow(
+                      food: foods[i],
+                      onTap: () => _showPortionPicker(context, ref, foods[i]),
+                    ),
+                    childCount: foods.length,
+                  ),
+                ),
+              ],
+            ],
           );
         },
-        loading: () => const Center(
-          child: CircularProgressIndicator(color: AppColors.saffron500),
+        loading: () => Center(
+          child: CircularProgressIndicator(color: AppColors.neon500),
         ),
         error: (_, __) => Center(
-          child: Text('Search failed. Try again.', style: AppTypography.bodyMd),
+          child: Text('Search failed. Try again.',
+            style: AppTypography.bodyMd.copyWith(color: AppColors.textSecondary)),
         ),
       ),
     );
@@ -155,6 +229,67 @@ class _FoodSearchScreenState extends ConsumerState<FoodSearchScreen> {
       context.go(AppRoutes.home);
     }
   }
+
+  void _showCompositePicker(BuildContext context, WidgetRef ref, CompositeDish dish) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface100,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _CompositePicker(
+        dish: dish,
+        mealType: widget.mealType,
+        onLogAll: (quantities) => _logComposite(context, ref, dish, quantities),
+      ),
+    );
+  }
+
+  Future<void> _logComposite(
+    BuildContext context,
+    WidgetRef ref,
+    CompositeDish dish,
+    List<double> quantities,
+  ) async {
+    HapticFeedback.lightImpact();
+    final authUser = ref.read(authProvider).value;
+    if (authUser == null) return;
+
+    final supabase = ref.read(supabaseProvider);
+    final now = DateTime.now().toUtc().toIso8601String();
+
+    // Batch insert — all components in one network call
+    final rows = <Map<String, dynamic>>[];
+    for (int i = 0; i < dish.components.length; i++) {
+      final c   = dish.components[i];
+      final qty = quantities[i];
+      if (qty <= 0) continue;
+      rows.add({
+        'user_id':       authUser.id,
+        'meal_type':     widget.mealType,
+        'food_name':     c.name,
+        'quantity':      qty,
+        'unit':          c.unit,
+        'calories':      (c.kcalPerUnit * qty).round(),
+        'protein_g':     c.proteinG * qty,
+        'carbs_g':       c.carbsG   * qty,
+        'fat_g':         c.fatG     * qty,
+        'fiber_g':       0.0,
+        'cooking_style': 'home_cooked',
+        'logged_at':     now,
+        'parent_dish':   dish.name,
+      });
+    }
+    if (rows.isNotEmpty) {
+      await supabase.from('meal_logs').insert(rows);
+    }
+    ref.invalidate(dailySummaryProvider);
+    if (context.mounted) {
+      Navigator.pop(context);
+      context.go(AppRoutes.home);
+    }
+  }
 }
 
 // ── Food Row ──────────────────────────────────────────────────────────────────
@@ -170,13 +305,15 @@ class _FoodRow extends StatelessWidget {
     final cal = food.caloriesPerServing('home_cooked').round();
 
     return ListTile(
-      onTap: onTap,
+      onTap: () { HapticFeedback.selectionClick(); onTap(); },
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
       leading: Container(
         width: 48,
         height: 48,
         decoration: BoxDecoration(
-          color: food.isVegetarian ? AppColors.leaf50 : AppColors.saffron50,
+          color: food.isVegetarian
+              ? AppColors.leaf500.withValues(alpha: 0.1)
+              : AppColors.saffron500.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Center(
@@ -186,16 +323,16 @@ class _FoodRow extends StatelessWidget {
           ),
         ),
       ),
-      title: Text(food.name, style: AppTypography.labelMd),
+      title: Text(food.name, style: AppTypography.labelMd.copyWith(color: AppColors.textPrimary)),
       subtitle: Text(
         '${food.standardServingSizeG.toStringAsFixed(0)}${food.standardServingUnit} · ${food.region}',
-        style: AppTypography.bodySm.copyWith(color: AppColors.neutral500),
+        style: AppTypography.bodySm.copyWith(color: AppColors.textTertiary),
       ),
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Text('$cal kcal', style: AppTypography.labelSm.copyWith(color: AppColors.saffron600)),
+          Text('$cal kcal', style: AppTypography.labelSm.copyWith(color: AppColors.neon500)),
           Text(
             '${food.proteinPer100g.toStringAsFixed(1)}g protein',
             style: AppTypography.bodySm.copyWith(color: AppColors.leaf500),
@@ -430,6 +567,326 @@ class _MiniNutrition extends StatelessWidget {
       );
 }
 
+// ── Composite Dish Card ───────────────────────────────────────────────────────
+
+class _CompositeDishCard extends StatelessWidget {
+  final CompositeDish dish;
+  final VoidCallback onTap;
+  const _CompositeDishCard({required this.dish, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.surface100,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.neon500.withValues(alpha: 0.2), width: 1),
+        ),
+        child: Row(
+          children: [
+            // Emoji icon
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: AppColors.neon500.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Center(child: Text(dish.emoji, style: const TextStyle(fontSize: 22))),
+            ),
+            const SizedBox(width: 12),
+
+            // Name + breakdown
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(dish.name, style: AppTypography.labelMd.copyWith(
+                        color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.neon500.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(dish.isVegetarian ? '🌱 Veg' : '🍗 Non-veg',
+                          style: AppTypography.labelSm.copyWith(fontSize: 9,
+                            color: dish.isVegetarian ? AppColors.leaf500 : AppColors.saffron500)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  // Component breakdown line
+                  Text(
+                    dish.compositionSummary,
+                    style: AppTypography.bodySm.copyWith(color: AppColors.neon500),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(dish.region,
+                    style: AppTypography.bodySm.copyWith(color: AppColors.textTertiary)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+
+            // Total kcal
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text('${dish.totalKcal}',
+                  style: AppTypography.numericMd.copyWith(
+                    color: AppColors.neon500, fontWeight: FontWeight.w700, fontSize: 16)),
+                Text('kcal', style: AppTypography.bodySm.copyWith(color: AppColors.textTertiary)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Composite Picker Bottom Sheet ─────────────────────────────────────────────
+
+class _CompositePicker extends StatefulWidget {
+  final CompositeDish dish;
+  final String mealType;
+  final Function(List<double> quantities) onLogAll;
+
+  const _CompositePicker({
+    required this.dish,
+    required this.mealType,
+    required this.onLogAll,
+  });
+
+  @override
+  State<_CompositePicker> createState() => _CompositePickerState();
+}
+
+class _CompositePickerState extends State<_CompositePicker> {
+  late List<double> _quantities;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _quantities = widget.dish.components.map((c) => c.defaultQty).toList();
+  }
+
+  int get _totalKcal {
+    double total = 0;
+    for (int i = 0; i < widget.dish.components.length; i++) {
+      total += widget.dish.components[i].kcalPerUnit * _quantities[i];
+    }
+    return total.round();
+  }
+
+  double get _totalProtein {
+    double total = 0;
+    for (int i = 0; i < widget.dish.components.length; i++) {
+      total += widget.dish.components[i].proteinG * _quantities[i];
+    }
+    return total;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+        left: 20, right: 20, top: 20,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Handle
+          Center(
+            child: Container(
+              width: 40, height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.surface300,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Header
+          Row(
+            children: [
+              Text(widget.dish.emoji, style: const TextStyle(fontSize: 28)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(widget.dish.name,
+                      style: AppTypography.headingMd.copyWith(color: AppColors.textPrimary)),
+                    Text('Adjust quantities for each component',
+                      style: AppTypography.bodySm.copyWith(color: AppColors.textTertiary)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // Component rows
+          ...List.generate(widget.dish.components.length, (i) {
+            final c = widget.dish.components[i];
+            final qty = _quantities[i];
+            final itemKcal = (c.kcalPerUnit * qty).round();
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.surface200,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.surface300, width: 0.5),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(c.name,
+                            style: AppTypography.labelMd.copyWith(color: AppColors.textPrimary)),
+                          Text('$itemKcal kcal · ${c.proteinG * qty > 0 ? (c.proteinG * qty).toStringAsFixed(1) : '0'}g protein',
+                            style: AppTypography.bodySm.copyWith(color: AppColors.textTertiary)),
+                        ],
+                      ),
+                    ),
+                    // Quantity stepper
+                    _SmallCountBtn(
+                      icon: Icons.remove,
+                      enabled: qty > 0,
+                      onTap: () => setState(() => _quantities[i] = (qty - (qty > 1 ? 1 : 0.5)).clamp(0, 99)),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Text(
+                        qty % 1 == 0 ? qty.toInt().toString() : qty.toStringAsFixed(1),
+                        style: AppTypography.numericMd.copyWith(
+                          color: AppColors.textPrimary, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    _SmallCountBtn(
+                      icon: Icons.add,
+                      enabled: qty < 20,
+                      onTap: () => setState(() => _quantities[i] = qty + (qty >= 1 ? 1 : 0.5)),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(c.unit,
+                      style: AppTypography.bodySm.copyWith(color: AppColors.textTertiary)),
+                  ],
+                ),
+              ),
+            );
+          }),
+
+          // Total summary bar
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: AppColors.neon500.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.neon500.withValues(alpha: 0.2)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _TotalCell(label: 'Total kcal', value: '$_totalKcal'),
+                _TotalCell(label: 'Protein', value: '${_totalProtein.toStringAsFixed(1)}g'),
+                _TotalCell(label: 'Components', value: '${widget.dish.components.length}'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Log button
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: ElevatedButton(
+              onPressed: _isSaving ? null : () async {
+                setState(() => _isSaving = true);
+                await widget.onLogAll(_quantities);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.neon500,
+                foregroundColor: AppColors.surface0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                elevation: 0,
+              ),
+              child: _isSaving
+                  ? const SizedBox(width: 22, height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                  : Text(
+                      'Log all to ${widget.mealType.replaceAll("_", " ")}',
+                      style: AppTypography.labelLg.copyWith(color: AppColors.surface0),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SmallCountBtn extends StatelessWidget {
+  final IconData icon;
+  final bool enabled;
+  final VoidCallback onTap;
+  const _SmallCountBtn({required this.icon, required this.enabled, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: enabled ? () { HapticFeedback.selectionClick(); onTap(); } : null,
+      child: Container(
+        width: 28, height: 28,
+        decoration: BoxDecoration(
+          color: enabled ? AppColors.surface300 : AppColors.surface200,
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon,
+          size: 14,
+          color: enabled ? AppColors.textPrimary : AppColors.textTertiary),
+      ),
+    );
+  }
+}
+
+class _TotalCell extends StatelessWidget {
+  final String label;
+  final String value;
+  const _TotalCell({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text(value, style: AppTypography.numericMd.copyWith(
+        color: AppColors.neon500, fontWeight: FontWeight.w700, fontSize: 16)),
+      Text(label, style: AppTypography.bodySm.copyWith(color: AppColors.textTertiary)),
+    ],
+  );
+}
+
 class _EmptyState extends StatelessWidget {
   final String query;
   const _EmptyState({required this.query});
@@ -467,25 +924,27 @@ class _SearchHints extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const popular = [
-      'Dal Tadka', 'Chapati', 'Idli', 'Poha', 'Curd Rice',
-      'Paneer', 'Rajma', 'Biryani', 'Upma', 'Sambar',
+      'Pav Bhaji', 'Masala Dosa', 'Chole Bhature', 'Idli Sambar',
+      'Dal Roti', 'Aloo Paratha', 'Vada Pav', 'Rajma Chawal',
+      'Dal Tadka', 'Paneer', 'Biryani', 'Poha',
     ];
     return Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Popular Indian foods', style: AppTypography.headingMd),
-          const SizedBox(height: 6),
+          Text('Popular dishes', style: AppTypography.headingMd.copyWith(color: AppColors.textPrimary)),
+          const SizedBox(height: 4),
           Text(
-            'Tap to search',
-            style: AppTypography.bodySm.copyWith(color: AppColors.neutral400),
+            'Composite dishes break down into components automatically',
+            style: AppTypography.bodySm.copyWith(color: AppColors.textTertiary),
           ),
           const SizedBox(height: 16),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: popular.map((food) {
+              final isComposite = DishCompositions.search(food).isNotEmpty;
               return GestureDetector(
                 onTap: () {
                   HapticFeedback.selectionClick();
@@ -494,11 +953,26 @@ class _SearchHints extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
-                    color: AppColors.neutral50,
+                    color: isComposite
+                        ? AppColors.neon500.withValues(alpha: 0.08)
+                        : AppColors.surface100,
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: AppColors.neutral200),
+                    border: Border.all(
+                      color: isComposite ? AppColors.neon500.withValues(alpha: 0.3) : AppColors.surface300,
+                    ),
                   ),
-                  child: Text(food, style: AppTypography.labelMd),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isComposite) ...[
+                        Text('🍽️', style: const TextStyle(fontSize: 11)),
+                        const SizedBox(width: 4),
+                      ],
+                      Text(food, style: AppTypography.labelMd.copyWith(
+                        color: isComposite ? AppColors.neon500 : AppColors.textSecondary,
+                      )),
+                    ],
+                  ),
                 ),
               );
             }).toList(),
