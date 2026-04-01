@@ -12,6 +12,7 @@ import '../../../core/theme/typography.dart';
 import '../../../core/utils/env.dart';
 import '../../../core/router/app_router.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../gamification/providers/gamification_provider.dart';
 import '../../home/providers/home_provider.dart';
 
 // ── Mic state ─────────────────────────────────────────────────────────────────
@@ -299,6 +300,7 @@ class _VoiceLogScreenState extends ConsumerState<VoiceLogScreen>
       );
       ref.invalidate(dailySummaryProvider);
       if (mounted) {
+        unawaited(awardXP(ref, 'log_meal', context: context));
         _showSnackbar('\u2705 ${result.foodName} logged!');
         setState(() {
           _result = null;
@@ -335,6 +337,7 @@ class _VoiceLogScreenState extends ConsumerState<VoiceLogScreen>
     });
     ref.invalidate(dailySummaryProvider);
     if (mounted) {
+      unawaited(awardXP(ref, 'log_meal', context: context));
       _showSnackbar(
         '\u2705 ${item.emoji} ${item.label.replaceAll('+1', '').trim()} logged!'
         '${item.calories > 0 ? ' (${item.calories} kcal)' : ''}',
@@ -355,7 +358,7 @@ class _VoiceLogScreenState extends ConsumerState<VoiceLogScreen>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message, style: AppTypography.bodyMd.copyWith(color: Colors.white)),
-        backgroundColor: AppColors.neutral800,
+        backgroundColor: AppColors.textPrimary,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         duration: const Duration(seconds: 3),
@@ -366,19 +369,19 @@ class _VoiceLogScreenState extends ConsumerState<VoiceLogScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface0,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface0,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: AppColors.neutral800),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: AppColors.textPrimary),
           onPressed: () => context.pop(),
         ),
-        title: Text('Voice Log', style: AppTypography.headingMd),
+        title: const Text('Voice Log', style: AppTypography.headingMd),
         centerTitle: false,
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: AppColors.neutral100),
+          child: Divider(height: 1, color: AppColors.surface300),
         ),
       ),
       body: SingleChildScrollView(
@@ -471,7 +474,7 @@ class _MicSection extends StatelessWidget {
             style: AppTypography.bodyMd.copyWith(
               color: micState == _MicState.listening
                   ? AppColors.error500
-                  : AppColors.neutral600,
+                  : AppColors.textSecondary,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -499,10 +502,10 @@ class _MicButton extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               )
-            : AppColors.saffronGradient,
+            : AppColors.neonGradient,
         boxShadow: [
           BoxShadow(
-            color: (micState == _MicState.listening ? AppColors.error500 : AppColors.saffron400)
+            color: (micState == _MicState.listening ? AppColors.error500 : AppColors.neon400)
                 .withValues(alpha: 0.4),
             blurRadius: 20,
             offset: const Offset(0, 6),
@@ -515,12 +518,12 @@ class _MicButton extends StatelessWidget {
                 width: 28,
                 height: 28,
                 child: CircularProgressIndicator(
-                  color: Colors.white,
+                  color: AppColors.surface100,
                   strokeWidth: 2.5,
                 ),
               ),
             )
-          : const Icon(Icons.mic_rounded, color: Colors.white, size: 36),
+          : const Icon(Icons.mic_rounded, color: AppColors.surface100, size: 36),
     );
   }
 }
@@ -589,9 +592,9 @@ class _TextInputSectionState extends State<_TextInputSection> {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.neutral50,
+        color: AppColors.surface200,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.neutral200),
+        border: Border.all(color: AppColors.surface400),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(
@@ -606,11 +609,11 @@ class _TextInputSectionState extends State<_TextInputSection> {
                 enabled: !widget.isDisabled,
                 minLines: 1,
                 maxLines: 3,
-                style: AppTypography.bodyMd.copyWith(color: AppColors.neutral900),
+                style: AppTypography.bodyMd.copyWith(color: AppColors.textPrimary),
                 decoration: InputDecoration(
                   border: InputBorder.none,
                   hintText: _placeholders[widget.placeholderIndex],
-                  hintStyle: AppTypography.bodyMd.copyWith(color: AppColors.neutral300),
+                  hintStyle: AppTypography.bodyMd.copyWith(color: AppColors.textDisabled),
                 ),
                 textInputAction: TextInputAction.send,
                 onSubmitted: widget.onSubmit,
@@ -630,9 +633,9 @@ class _TextInputSectionState extends State<_TextInputSection> {
               height: 40,
               decoration: const BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: AppColors.saffronGradient,
+                gradient: AppColors.neonGradient,
               ),
-              child: const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
+              child: const Icon(Icons.arrow_forward_rounded, color: AppColors.surface100, size: 20),
             ),
           ),
         ],
@@ -654,7 +657,7 @@ class _QuickLogSection extends StatelessWidget {
       children: [
         Text(
           'Quick add',
-          style: AppTypography.labelMd.copyWith(color: AppColors.neutral500),
+          style: AppTypography.labelMd.copyWith(color: AppColors.textTertiary),
         ),
         const SizedBox(height: 10),
         SizedBox(
@@ -686,14 +689,14 @@ class _QuickLogChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: AppColors.saffron50,
+          color: AppColors.surface100,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: AppColors.saffron200),
+          border: Border.all(color: AppColors.neon200),
         ),
         child: Text(
           '${item.emoji} ${item.label}',
           style: AppTypography.labelMd.copyWith(
-            color: AppColors.saffron600,
+            color: AppColors.neon600,
             fontSize: 13,
           ),
         ),
@@ -779,7 +782,7 @@ class _ParseResultCard extends StatelessWidget {
                 _NutriBadge(
                   icon: '\uD83D\uDD25',
                   label: '${result.calories} kcal',
-                  color: AppColors.saffron500,
+                  color: AppColors.neon500,
                 ),
                 const SizedBox(width: 8),
                 _NutriBadge(
@@ -793,7 +796,7 @@ class _ParseResultCard extends StatelessWidget {
               const SizedBox(height: 14),
               Text(
                 'Meal type?',
-                style: AppTypography.labelSm.copyWith(color: AppColors.neutral500),
+                style: AppTypography.labelSm.copyWith(color: AppColors.textTertiary),
               ),
               const SizedBox(height: 8),
               SingleChildScrollView(
@@ -813,18 +816,18 @@ class _ParseResultCard extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? AppColors.saffron500.withValues(alpha: 0.12)
+                                ? AppColors.neon500.withValues(alpha: 0.12)
                                 : Colors.white,
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
-                              color: isSelected ? AppColors.saffron500 : AppColors.neutral200,
+                              color: isSelected ? AppColors.neon500 : AppColors.surface400,
                               width: isSelected ? 1.5 : 1,
                             ),
                           ),
                           child: Text(
                             _capitalize(mt),
                             style: AppTypography.labelMd.copyWith(
-                              color: isSelected ? AppColors.saffron600 : AppColors.neutral700,
+                              color: isSelected ? AppColors.neon600 : AppColors.textSecondary,
                             ),
                           ),
                         ),
@@ -843,7 +846,7 @@ class _ParseResultCard extends StatelessWidget {
                     child: ElevatedButton(
                       onPressed: isLogging ? null : onLog,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.saffron500,
+                        backgroundColor: AppColors.neon500,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(999),
@@ -856,7 +859,7 @@ class _ParseResultCard extends StatelessWidget {
                               height: 20,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: Colors.white,
+                                color: AppColors.surface100,
                               ),
                             )
                           : Text('Log this', style: AppTypography.labelLg.copyWith(color: Colors.white)),
@@ -882,7 +885,7 @@ class _ParseResultCard extends StatelessWidget {
               child: ElevatedButton(
                 onPressed: onSearch,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.saffron500,
+                  backgroundColor: AppColors.neon500,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                   elevation: 0,
@@ -911,7 +914,7 @@ class _NutriBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface100,
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
@@ -939,14 +942,14 @@ class _OutlineActionBtn extends StatelessWidget {
         height: 44,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surface100,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: AppColors.neutral200),
+          border: Border.all(color: AppColors.surface400),
         ),
         alignment: Alignment.center,
         child: Text(
           label,
-          style: AppTypography.labelMd.copyWith(color: AppColors.neutral700),
+          style: AppTypography.labelMd.copyWith(color: AppColors.textSecondary),
         ),
       ),
     );

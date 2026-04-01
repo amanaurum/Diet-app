@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -5,10 +6,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:dio/dio.dart';
+import 'package:go_router/go_router.dart';
+import '../../../core/router/app_router.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/typography.dart';
 import '../../../core/utils/env.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../exercise/models/workout_plan_models.dart';
+import '../../gamification/providers/gamification_provider.dart';
 
 // ── Providers ────────────────────────────────────────────────────────────────
 
@@ -95,6 +100,7 @@ class _BodyScanScreenState extends ConsumerState<BodyScanScreen> {
       );
       setState(() => _result = response.data as Map<String, dynamic>);
       ref.invalidate(bodyScanHistoryProvider);
+      unawaited(awardXP(ref, 'body_scan', context: context));
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -112,7 +118,7 @@ class _BodyScanScreenState extends ConsumerState<BodyScanScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('AI Body Scanner', style: AppTypography.headingMd),
+        title: const Text('AI Body Scanner', style: AppTypography.headingMd),
         centerTitle: true,
       ),
       body: SingleChildScrollView(
@@ -131,13 +137,13 @@ class _BodyScanScreenState extends ConsumerState<BodyScanScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('\u{1F4F8} How It Works', style: AppTypography.labelLg),
+                  const Text('\u{1F4F8} How It Works', style: AppTypography.labelLg),
                   const SizedBox(height: 8),
                   Text(
                     '1. Take 3 photos: Front, Side, and Back\n'
                     '2. AI analyzes body type, posture, and composition\n'
                     '3. Get personalized exercise + diet recommendations',
-                    style: AppTypography.bodySm.copyWith(color: AppColors.neutral700, height: 1.5),
+                    style: AppTypography.bodySm.copyWith(color: AppColors.textSecondary, height: 1.5),
                   ),
                 ],
               ),
@@ -145,7 +151,7 @@ class _BodyScanScreenState extends ConsumerState<BodyScanScreen> {
             const SizedBox(height: 20),
 
             // Photo capture grid
-            Text('Capture Photos', style: AppTypography.labelLg),
+            const Text('Capture Photos', style: AppTypography.labelLg),
             const SizedBox(height: 10),
             Row(
               children: [
@@ -165,7 +171,7 @@ class _BodyScanScreenState extends ConsumerState<BodyScanScreen> {
               child: FilledButton.icon(
                 onPressed: _analyzing ? null : _analyze,
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.saffron500,
+                  backgroundColor: AppColors.neon500,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
                 icon: _analyzing
@@ -180,11 +186,19 @@ class _BodyScanScreenState extends ConsumerState<BodyScanScreen> {
             const SizedBox(height: 24),
 
             // Result
-            if (_result != null) _BodyScanResultCard(result: _result!),
+            if (_result != null) ...[
+              _BodyScanResultCard(result: _result!),
+              if ((_result!['exercise_plan'] as List?)?.isNotEmpty == true)
+                _GenerateWorkoutButton(
+                  exercisePlan: _result!['exercise_plan'] as List,
+                  scanResult: _result!,
+                ),
+              const SizedBox(height: 12),
+            ],
 
             // History
             if (_result == null) ...[
-              Text('Scan History', style: AppTypography.headingMd),
+              const Text('Scan History', style: AppTypography.headingMd),
               const SizedBox(height: 10),
               historyAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
@@ -194,7 +208,7 @@ class _BodyScanScreenState extends ConsumerState<BodyScanScreen> {
                     return Center(
                       child: Padding(
                         padding: const EdgeInsets.all(20),
-                        child: Text('No scans yet. Take your first!', style: AppTypography.bodyMd.copyWith(color: AppColors.neutral400)),
+                        child: Text('No scans yet. Take your first!', style: AppTypography.bodyMd.copyWith(color: AppColors.textDisabled)),
                       ),
                     );
                   }
@@ -208,16 +222,16 @@ class _BodyScanScreenState extends ConsumerState<BodyScanScreen> {
                         margin: const EdgeInsets.only(bottom: 8),
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppColors.surface100,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.neutral200),
+                          border: Border.all(color: AppColors.surface400),
                         ),
                         child: Row(
                           children: [
                             Container(
                               width: 44, height: 44,
                               decoration: BoxDecoration(
-                                color: AppColors.saffron100,
+                                color: AppColors.surface300,
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: const Center(child: Text('\u{1F3CB}\u{FE0F}', style: TextStyle(fontSize: 22))),
@@ -228,7 +242,7 @@ class _BodyScanScreenState extends ConsumerState<BodyScanScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(bodyType, style: AppTypography.labelMd),
-                                  Text('Body fat: $fat', style: AppTypography.bodySm.copyWith(color: AppColors.neutral500)),
+                                  Text('Body fat: $fat', style: AppTypography.bodySm.copyWith(color: AppColors.textTertiary)),
                                 ],
                               ),
                             ),
@@ -236,7 +250,7 @@ class _BodyScanScreenState extends ConsumerState<BodyScanScreen> {
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
                                 if (symmetry != null) Text('${symmetry.toStringAsFixed(1)}/10', style: AppTypography.labelMd.copyWith(color: AppColors.leaf500)),
-                                if (date != null) Text('${date.day}/${date.month}', style: AppTypography.bodySm.copyWith(color: AppColors.neutral400, fontSize: 10)),
+                                if (date != null) Text('${date.day}/${date.month}', style: AppTypography.bodySm.copyWith(color: AppColors.textDisabled, fontSize: 10)),
                               ],
                             ),
                           ],
@@ -272,11 +286,11 @@ class _PhotoTile extends StatelessWidget {
         aspectRatio: 0.65,
         child: Container(
           decoration: BoxDecoration(
-            color: file != null ? null : AppColors.neutral50,
+            color: file != null ? null : AppColors.surface200,
             image: file != null ? DecorationImage(image: FileImage(file!), fit: BoxFit.cover) : null,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: file != null ? AppColors.leaf500 : AppColors.neutral300,
+              color: file != null ? AppColors.leaf500 : AppColors.textDisabled,
               width: file != null ? 2 : 1,
             ),
           ),
@@ -284,9 +298,9 @@ class _PhotoTile extends StatelessWidget {
               ? Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.camera_alt_outlined, color: AppColors.neutral400, size: 28),
+                    const Icon(Icons.camera_alt_outlined, color: AppColors.textDisabled, size: 28),
                     const SizedBox(height: 4),
-                    Text(label, style: AppTypography.bodySm.copyWith(color: AppColors.neutral500)),
+                    Text(label, style: AppTypography.bodySm.copyWith(color: AppColors.textTertiary)),
                   ],
                 )
               : Align(
@@ -298,7 +312,7 @@ class _PhotoTile extends StatelessWidget {
                       color: AppColors.leaf500.withValues(alpha: 0.85),
                       borderRadius: const BorderRadius.vertical(bottom: Radius.circular(13)),
                     ),
-                    child: Text(label, textAlign: TextAlign.center, style: AppTypography.bodySm.copyWith(color: Colors.white, fontSize: 10)),
+                    child: Text(label, textAlign: TextAlign.center, style: AppTypography.bodySm.copyWith(color: AppColors.surface100, fontSize: 10)),
                   ),
                 ),
         ),
@@ -328,13 +342,13 @@ class _BodyScanResultCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Analysis Results', style: AppTypography.headingMd),
+        const Text('Analysis Results', style: AppTypography.headingMd),
         const SizedBox(height: 12),
 
         // Summary row
         Row(
           children: [
-            _ResultChip(label: 'Body Type', value: bodyType, color: AppColors.saffron500),
+            _ResultChip(label: 'Body Type', value: bodyType, color: AppColors.neon500),
             const SizedBox(width: 8),
             _ResultChip(label: 'Body Fat', value: fatRange, color: AppColors.info500),
             const SizedBox(width: 8),
@@ -343,12 +357,12 @@ class _BodyScanResultCard extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         if (fatDist.isNotEmpty)
-          Text('Fat distribution: $fatDist', style: AppTypography.bodySm.copyWith(color: AppColors.neutral600)),
+          Text('Fat distribution: $fatDist', style: AppTypography.bodySm.copyWith(color: AppColors.textSecondary)),
         const SizedBox(height: 16),
 
         // Posture issues
         if (posture.isNotEmpty) ...[
-          Text('\u{1F9CD} Posture Issues', style: AppTypography.labelLg),
+          const Text('\u{1F9CD} Posture Issues', style: AppTypography.labelLg),
           const SizedBox(height: 6),
           ...posture.map((p) => Padding(
             padding: const EdgeInsets.only(bottom: 4),
@@ -365,7 +379,7 @@ class _BodyScanResultCard extends StatelessWidget {
 
         // Problem areas
         if (problems.isNotEmpty) ...[
-          Text('\u{1F3AF} Problem Areas', style: AppTypography.labelLg),
+          const Text('\u{1F3AF} Problem Areas', style: AppTypography.labelLg),
           const SizedBox(height: 6),
           ...problems.take(5).map((p) {
             final area = (p as Map)['area'] as String? ?? '';
@@ -396,7 +410,7 @@ class _BodyScanResultCard extends StatelessWidget {
                   ),
                   if (rec.isNotEmpty) ...[
                     const SizedBox(height: 4),
-                    Text(rec, style: AppTypography.bodySm.copyWith(color: AppColors.neutral600)),
+                    Text(rec, style: AppTypography.bodySm.copyWith(color: AppColors.textSecondary)),
                   ],
                 ],
               ),
@@ -407,7 +421,7 @@ class _BodyScanResultCard extends StatelessWidget {
 
         // Exercise plan
         if (exercises.isNotEmpty) ...[
-          Text('\u{1F4AA} Recommended Exercises', style: AppTypography.labelLg),
+          const Text('\u{1F4AA} Recommended Exercises', style: AppTypography.labelLg),
           const SizedBox(height: 6),
           ...exercises.take(7).map((e) {
             final ex = e as Map;
@@ -415,9 +429,9 @@ class _BodyScanResultCard extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 6),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surface100,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.neutral200),
+                border: Border.all(color: AppColors.surface400),
               ),
               child: Row(
                 children: [
@@ -428,7 +442,7 @@ class _BodyScanResultCard extends StatelessWidget {
                         Text(ex['exercise_name'] as String? ?? '', style: AppTypography.labelMd),
                         Text(
                           '${ex['target_area'] ?? ''} \u{2022} ${ex['sets'] ?? '?'}x${ex['reps'] ?? '?'}',
-                          style: AppTypography.bodySm.copyWith(color: AppColors.neutral500),
+                          style: AppTypography.bodySm.copyWith(color: AppColors.textTertiary),
                         ),
                       ],
                     ),
@@ -442,7 +456,7 @@ class _BodyScanResultCard extends StatelessWidget {
 
         // Dietary adjustments
         if (dietary.isNotEmpty) ...[
-          Text('\u{1F957} Dietary Adjustments', style: AppTypography.labelLg),
+          const Text('\u{1F957} Dietary Adjustments', style: AppTypography.labelLg),
           const SizedBox(height: 6),
           ...dietary.map((d) => Padding(
             padding: const EdgeInsets.only(bottom: 4),
@@ -479,7 +493,7 @@ class _BodyScanResultCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 ...risks.map((r) => Padding(
                   padding: const EdgeInsets.only(bottom: 2),
-                  child: Text('\u{2022} $r', style: AppTypography.bodySm.copyWith(color: AppColors.neutral700)),
+                  child: Text('\u{2022} $r', style: AppTypography.bodySm.copyWith(color: AppColors.textSecondary)),
                 )),
               ],
             ),
@@ -487,6 +501,117 @@ class _BodyScanResultCard extends StatelessWidget {
         ],
         const SizedBox(height: 20),
       ],
+    );
+  }
+}
+
+// ── Generate Workout Button ────────────────────────────────────────────────────
+
+/// Calls POST /workout-plans/generate with the body_scan_id from the scan
+/// result, then navigates to WorkoutPlanScreen with the generated plan.
+class _GenerateWorkoutButton extends ConsumerStatefulWidget {
+  final List exercisePlan;
+  final Map<String, dynamic> scanResult;
+  const _GenerateWorkoutButton({
+    required this.exercisePlan,
+    required this.scanResult,
+  });
+
+  @override
+  ConsumerState<_GenerateWorkoutButton> createState() =>
+      _GenerateWorkoutButtonState();
+}
+
+class _GenerateWorkoutButtonState
+    extends ConsumerState<_GenerateWorkoutButton> {
+  bool _loading = false;
+
+  Future<void> _generatePlan() async {
+    if (_loading) return;
+    setState(() => _loading = true);
+    HapticFeedback.heavyImpact();
+
+    try {
+      final sp = ref.read(supabaseProvider);
+      final token = sp.auth.currentSession?.accessToken;
+
+      final dio = Dio(BaseOptions(
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 60),
+        headers: token != null ? {'Authorization': 'Bearer $token'} : null,
+      ));
+
+      final scanId = widget.scanResult['scan_id'] as String?;
+
+      final response = await dio.post(
+        '${Env.backendUrl}/workout-plans/generate',
+        data: {
+          if (scanId != null) 'body_scan_id': scanId,
+          'focus_areas': [],
+          'equipment_available': ['bodyweight'],
+          'duration_minutes': 30,
+          'fitness_level': 'beginner',
+        },
+      );
+
+      if (!mounted) return;
+      final plan = WorkoutPlanResponse.fromJson(
+          response.data as Map<String, dynamic>);
+      context.push(AppRoutes.workoutPlan, extra: plan);
+    } on DioException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to generate plan: ${e.message}'),
+            backgroundColor: AppColors.error500,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: GestureDetector(
+        onTap: _generatePlan,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [AppColors.electric500, AppColors.electric600],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: AppColors.electricGlow(opacity: 0.25),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (_loading)
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: Colors.white),
+                )
+              else
+                const Icon(Icons.fitness_center_rounded,
+                    color: Colors.white, size: 20),
+              const SizedBox(width: 10),
+              Text(
+                _loading ? 'Generating...' : 'Generate Workout Plan',
+                style: AppTypography.labelLg.copyWith(color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -510,7 +635,7 @@ class _ResultChip extends StatelessWidget {
           children: [
             Text(value, style: AppTypography.labelMd.copyWith(color: color), textAlign: TextAlign.center),
             const SizedBox(height: 2),
-            Text(label, style: AppTypography.bodySm.copyWith(color: AppColors.neutral500, fontSize: 10)),
+            Text(label, style: AppTypography.bodySm.copyWith(color: AppColors.textTertiary, fontSize: 10)),
           ],
         ),
       ),

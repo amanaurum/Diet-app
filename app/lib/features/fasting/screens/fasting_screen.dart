@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/typography.dart';
 import '../../../shared/widgets/thali_button.dart';
+import '../../gamification/providers/gamification_provider.dart';
 import '../models/fasting_models.dart';
 import '../providers/fasting_provider.dart';
 
@@ -16,19 +18,19 @@ class FastingScreen extends ConsumerWidget {
     final activeFastAsync = ref.watch(activeFastProvider);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface0,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface0,
         elevation: 0,
-        title: Text('Fasting', style: AppTypography.headingLg),
+        title: const Text('Fasting', style: AppTypography.headingLg),
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: AppColors.neutral100),
+          child: Divider(height: 1, color: AppColors.surface300),
         ),
       ),
       body: activeFastAsync.when(
         loading: () => const Center(
-          child: CircularProgressIndicator(color: AppColors.saffron500),
+          child: CircularProgressIndicator(color: AppColors.neon500),
         ),
         error: (_, __) => const _NoFastView(),
         data: (session) => session != null && session.isActive
@@ -57,11 +59,11 @@ class _NoFastView extends ConsumerWidget {
         ),
         const SizedBox(height: 32),
 
-        Text('Start a Fast', style: AppTypography.headingLg),
+        const Text('Start a Fast', style: AppTypography.headingLg),
         const SizedBox(height: 4),
         Text(
           'Choose a fasting type to begin tracking',
-          style: AppTypography.bodyMd.copyWith(color: AppColors.neutral500),
+          style: AppTypography.bodyMd.copyWith(color: AppColors.textTertiary),
         ),
         const SizedBox(height: 20),
 
@@ -88,13 +90,13 @@ class _NoFastView extends ConsumerWidget {
         const SizedBox(height: 32),
 
         // Upcoming fasts
-        Text('Upcoming Religious Fasts', style: AppTypography.headingMd),
+        const Text('Upcoming Religious Fasts', style: AppTypography.headingMd),
         const SizedBox(height: 12),
         upcomingAsync.when(
           loading: () => const Center(
             child: Padding(
               padding: EdgeInsets.all(16),
-              child: CircularProgressIndicator(color: AppColors.saffron500),
+              child: CircularProgressIndicator(color: AppColors.neon500),
             ),
           ),
           error: (_, __) => const SizedBox.shrink(),
@@ -123,7 +125,7 @@ class _NoFastView extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface0,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -140,7 +142,7 @@ class _NoFastView extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface0,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -278,21 +280,21 @@ class _ActiveFastViewState extends ConsumerState<_ActiveFastView>
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 decoration: BoxDecoration(
-                  color: AppColors.saffron50,
+                  color: AppColors.surface100,
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: AppColors.saffron200),
+                  border: Border.all(color: AppColors.neon200),
                 ),
                 child: Text(
                   '${session.type.emoji} ${session.type.label}',
                   style: AppTypography.labelMd
-                      .copyWith(color: AppColors.saffron600),
+                      .copyWith(color: AppColors.neon600),
                 ),
               ),
               const SizedBox(height: 6),
               Text(
                 startLabel,
                 style: AppTypography.bodySm
-                    .copyWith(color: AppColors.neutral500),
+                    .copyWith(color: AppColors.textTertiary),
               ),
             ],
           ),
@@ -316,7 +318,7 @@ class _ActiveFastViewState extends ConsumerState<_ActiveFastView>
 
         if (session.type.allowedFoods.isNotEmpty) ...[
           const SizedBox(height: 24),
-          Text('What you can eat', style: AppTypography.headingMd),
+          const Text('What you can eat', style: AppTypography.headingMd),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(16),
@@ -342,7 +344,7 @@ class _ActiveFastViewState extends ConsumerState<_ActiveFastView>
                               child: Text(
                                 food,
                                 style: AppTypography.bodyMd
-                                    .copyWith(color: AppColors.neutral700),
+                                    .copyWith(color: AppColors.textSecondary),
                               ),
                             ),
                           ],
@@ -360,7 +362,7 @@ class _ActiveFastViewState extends ConsumerState<_ActiveFastView>
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('Break your fast?'),
         titleTextStyle: AppTypography.headingMd,
@@ -374,7 +376,7 @@ class _ActiveFastViewState extends ConsumerState<_ActiveFastView>
             child: Text(
               'Keep Going',
               style: AppTypography.labelMd
-                  .copyWith(color: AppColors.neutral500),
+                  .copyWith(color: AppColors.textTertiary),
             ),
           ),
           TextButton(
@@ -385,6 +387,7 @@ class _ActiveFastViewState extends ConsumerState<_ActiveFastView>
               final elapsed = widget.session.elapsed;
               await ref.read(fastingActionsProvider).endFast(id);
               if (!mounted) return;
+              unawaited(awardXP(ref, 'fasting_completed', context: context));
               final messenger = ScaffoldMessenger.of(context);
               messenger.showSnackBar(
                 SnackBar(
@@ -393,7 +396,7 @@ class _ActiveFastViewState extends ConsumerState<_ActiveFastView>
                     style: AppTypography.bodyMd
                         .copyWith(color: Colors.white),
                   ),
-                  backgroundColor: AppColors.neutral800,
+                  backgroundColor: AppColors.textPrimary,
                   behavior: SnackBarBehavior.floating,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12)),
@@ -467,7 +470,7 @@ class _FastingRing extends StatelessWidget {
                   style: AppTypography.numericLg.copyWith(
                     color: isCompleted
                         ? AppColors.leaf500
-                        : AppColors.neutral900,
+                        : AppColors.textPrimary,
                   ),
                 ),
                 if (targetStr.isNotEmpty) ...[
@@ -475,7 +478,7 @@ class _FastingRing extends StatelessWidget {
                   Text(
                     targetStr,
                     style: AppTypography.bodySm
-                        .copyWith(color: AppColors.neutral400),
+                        .copyWith(color: AppColors.textDisabled),
                   ),
                 ],
                 const SizedBox(height: 6),
@@ -485,7 +488,7 @@ class _FastingRing extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: isCompleted
                         ? AppColors.leaf100
-                        : AppColors.saffron50,
+                        : AppColors.surface100,
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
@@ -495,7 +498,7 @@ class _FastingRing extends StatelessWidget {
                     style: AppTypography.labelSm.copyWith(
                       color: isCompleted
                           ? AppColors.leaf600
-                          : AppColors.saffron600,
+                          : AppColors.neon600,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -527,7 +530,7 @@ class _FastRingPainter extends CustomPainter {
       center,
       radius,
       Paint()
-        ..color = AppColors.neutral100
+        ..color = AppColors.surface300
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth
         ..strokeCap = StrokeCap.round,
@@ -540,7 +543,7 @@ class _FastRingPainter extends CustomPainter {
 
     final progressColors = isCompleted
         ? [AppColors.leaf400, AppColors.leaf500]
-        : [AppColors.saffron300, AppColors.saffron500];
+        : [AppColors.neon300, AppColors.neon500];
 
     final paint = Paint()
       ..shader = SweepGradient(
@@ -560,7 +563,7 @@ class _FastRingPainter extends CustomPainter {
       final tipAngle = startAngle + sweepAngle;
       final tipX = center.dx + radius * math.cos(tipAngle);
       final tipY = center.dy + radius * math.sin(tipAngle);
-      final tipColor = isCompleted ? AppColors.leaf500 : AppColors.saffron500;
+      final tipColor = isCompleted ? AppColors.leaf500 : AppColors.neon500;
       canvas.drawCircle(
         Offset(tipX, tipY),
         strokeWidth / 2 + 2,
@@ -602,12 +605,12 @@ class _IdleRing extends StatelessWidget {
               Text(
                 'Not Fasting',
                 style: AppTypography.headingMd
-                    .copyWith(color: AppColors.neutral400),
+                    .copyWith(color: AppColors.textDisabled),
               ),
               Text(
                 'Tap a type below',
                 style: AppTypography.bodySm
-                    .copyWith(color: AppColors.neutral300),
+                    .copyWith(color: AppColors.textDisabled),
               ),
             ],
           ),
@@ -626,14 +629,14 @@ class _IdleRingPainter extends CustomPainter {
       center,
       radius,
       Paint()
-        ..color = AppColors.neutral100
+        ..color = AppColors.surface300
         ..style = PaintingStyle.stroke
         ..strokeWidth = 14.0
         ..strokeCap = StrokeCap.round,
     );
     // Draw a small dashed arc indicator
     final paint = Paint()
-      ..color = AppColors.neutral200
+      ..color = AppColors.surface400
       ..style = PaintingStyle.stroke
       ..strokeWidth = 14.0
       ..strokeCap = StrokeCap.round;
@@ -668,12 +671,12 @@ class _FastTypeCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surface100,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.neutral100),
+          border: Border.all(color: AppColors.surface300),
           boxShadow: [
             BoxShadow(
-              color: AppColors.neutral900.withValues(alpha: 0.04),
+              color: AppColors.textPrimary.withValues(alpha: 0.04),
               blurRadius: 8,
               offset: const Offset(0, 2),
             ),
@@ -688,7 +691,7 @@ class _FastTypeCard extends StatelessWidget {
             Text(
               type.label,
               style: AppTypography.labelMd
-                  .copyWith(color: AppColors.neutral900),
+                  .copyWith(color: AppColors.textPrimary),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -696,7 +699,7 @@ class _FastTypeCard extends StatelessWidget {
             Text(
               type.description,
               style: AppTypography.labelSm
-                  .copyWith(color: AppColors.neutral400),
+                  .copyWith(color: AppColors.textDisabled),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -725,9 +728,9 @@ class _UpcomingFastCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.saffron50,
+        color: AppColors.surface100,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.saffron100),
+        border: Border.all(color: AppColors.surface300),
       ),
       child: Row(
         children: [
@@ -735,7 +738,7 @@ class _UpcomingFastCard extends StatelessWidget {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: AppColors.saffron100,
+              color: AppColors.surface300,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Center(
@@ -755,7 +758,7 @@ class _UpcomingFastCard extends StatelessWidget {
                 Text(
                   fast.description,
                   style: AppTypography.bodySm
-                      .copyWith(color: AppColors.neutral500),
+                      .copyWith(color: AppColors.textTertiary),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -767,13 +770,13 @@ class _UpcomingFastCard extends StatelessWidget {
             padding:
                 const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: AppColors.saffron500,
+              color: AppColors.neon500,
               borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
               daysLabel,
               style: AppTypography.labelSm
-                  .copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                  .copyWith(color: AppColors.surface100, fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -826,7 +829,7 @@ class _StartFastSheetState extends ConsumerState<_StartFastSheet> {
                   Text(
                     widget.type.description,
                     style: AppTypography.bodySm
-                        .copyWith(color: AppColors.neutral500),
+                        .copyWith(color: AppColors.textTertiary),
                   ),
                 ],
               ),
@@ -926,10 +929,10 @@ class _CustomDurationSheetState extends ConsumerState<_CustomDurationSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          const Row(
             children: [
-              const Text('⚙️', style: TextStyle(fontSize: 32)),
-              const SizedBox(width: 12),
+              Text('⚙️', style: TextStyle(fontSize: 32)),
+              SizedBox(width: 12),
               Text('Custom Fast', style: AppTypography.headingMd),
             ],
           ),
@@ -938,9 +941,9 @@ class _CustomDurationSheetState extends ConsumerState<_CustomDurationSheet> {
           Container(
             padding: const EdgeInsets.symmetric(vertical: 20),
             decoration: BoxDecoration(
-              color: AppColors.saffron50,
+              color: AppColors.surface100,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.saffron100),
+              border: Border.all(color: AppColors.surface300),
             ),
             child: Center(
               child: RichText(
@@ -952,14 +955,14 @@ class _CustomDurationSheetState extends ConsumerState<_CustomDurationSheet> {
                         fontFamily: 'PlusJakartaSans',
                         fontSize: 44,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.saffron500,
+                        color: AppColors.neon500,
                         height: 1,
                       ),
                     ),
                     TextSpan(
                       text: '  hours',
                       style: AppTypography.bodyLg.copyWith(
-                        color: AppColors.neutral500,
+                        color: AppColors.textTertiary,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -972,12 +975,12 @@ class _CustomDurationSheetState extends ConsumerState<_CustomDurationSheet> {
           SliderTheme(
             data: SliderTheme.of(context).copyWith(
               trackHeight: 6,
-              activeTrackColor: AppColors.saffron500,
-              inactiveTrackColor: AppColors.neutral100,
+              activeTrackColor: AppColors.neon500,
+              inactiveTrackColor: AppColors.surface300,
               thumbColor: Colors.white,
               thumbShape: const RoundSliderThumbShape(
                   enabledThumbRadius: 13, elevation: 4),
-              overlayColor: AppColors.saffron500.withValues(alpha: 0.12),
+              overlayColor: AppColors.neon500.withValues(alpha: 0.12),
             ),
             child: Slider(
               value: _hours,
@@ -998,10 +1001,10 @@ class _CustomDurationSheetState extends ConsumerState<_CustomDurationSheet> {
               children: [
                 Text('4 hours',
                     style: AppTypography.bodySm
-                        .copyWith(color: AppColors.neutral400)),
+                        .copyWith(color: AppColors.textDisabled)),
                 Text('24 hours',
                     style: AppTypography.bodySm
-                        .copyWith(color: AppColors.neutral400)),
+                        .copyWith(color: AppColors.textDisabled)),
               ],
             ),
           ),
@@ -1056,15 +1059,15 @@ class _TipRow extends StatelessWidget {
           Container(
             width: 24,
             height: 24,
-            decoration: BoxDecoration(
-              color: AppColors.saffron100,
+            decoration: const BoxDecoration(
+              color: AppColors.surface300,
               shape: BoxShape.circle,
             ),
             child: Center(
               child: Text(
                 '$index',
                 style: AppTypography.labelSm.copyWith(
-                  color: AppColors.saffron600,
+                  color: AppColors.neon600,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -1075,7 +1078,7 @@ class _TipRow extends StatelessWidget {
             child: Text(
               text,
               style:
-                  AppTypography.bodyMd.copyWith(color: AppColors.neutral700),
+                  AppTypography.bodyMd.copyWith(color: AppColors.textSecondary),
             ),
           ),
         ],
@@ -1102,11 +1105,11 @@ class _InfoRow extends StatelessWidget {
           Expanded(
             child: Text(label,
                 style: AppTypography.bodyMd
-                    .copyWith(color: AppColors.neutral600)),
+                    .copyWith(color: AppColors.textSecondary)),
           ),
           Text(value,
               style: AppTypography.labelMd
-                  .copyWith(color: AppColors.neutral900)),
+                  .copyWith(color: AppColors.textPrimary)),
         ],
       ),
     );

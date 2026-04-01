@@ -37,6 +37,10 @@ class FoodItem {
   final String dataSource;        // 'IFCT_2017','INDB_2024','nutritionix','user'
   final String confidenceLevel;   // 'lab_verified','calculated','user_submitted'
   final String? referenceImageUrl;
+  /// AI-scan aliases: alternate names Claude Vision may return for this food.
+  /// Used by [LocalFoodsDb.findByAiName] to map vision output → DB entry.
+  /// E.g. Butter Chicken has tags: ['murgh makhani', 'chicken makhani']
+  final List<String> searchTags;
 
   const FoodItem({
     required this.id,
@@ -68,6 +72,7 @@ class FoodItem {
     this.dataSource = 'IFCT_2017',
     this.confidenceLevel = 'lab_verified',
     this.referenceImageUrl,
+    this.searchTags = const [],
   });
 
   // ── Computed per-serving nutrition ────────────────────────────────────────

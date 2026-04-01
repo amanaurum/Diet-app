@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -7,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/typography.dart';
 import '../../../core/utils/env.dart';
+import '../../gamification/providers/gamification_provider.dart';
 import '../providers/coach_provider.dart';
 
 // ── Coach Screen ──────────────────────────────────────────────────────────────
@@ -70,6 +72,7 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
             content: reply.reply,
             quickSuggestions: reply.quickSuggestions,
           );
+      unawaited(awardXP(ref, 'coach_session'));
     } catch (_) {
       ref.read(messagesProvider.notifier).addAssistantMessage(
             content:
@@ -136,7 +139,7 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
     final isLoading = ref.watch(coachLoadingProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.neutral50,
+      backgroundColor: Colors.transparent,
       appBar: _buildAppBar(),
       endDrawer: _ConversationHistoryDrawer(
         onSelectConversation: _loadConversation,
@@ -179,7 +182,7 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
 
   PreferredSizeWidget _buildAppBar() {
     return AppBar(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface0,
       elevation: 0,
       automaticallyImplyLeading: false,
       titleSpacing: 0,
@@ -192,7 +195,7 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
               width: 40,
               height: 40,
               decoration: const BoxDecoration(
-                gradient: AppColors.saffronGradient,
+                gradient: AppColors.neonGradient,
                 shape: BoxShape.circle,
               ),
               child: const Center(
@@ -210,13 +213,13 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
                   'Annapurna',
                   style: AppTypography.headingMd.copyWith(
                     fontSize: 17,
-                    color: AppColors.neutral900,
+                    color: AppColors.textPrimary,
                   ),
                 ),
                 Text(
                   'Your AI Nutrition Coach',
                   style: AppTypography.bodySm.copyWith(
-                    color: AppColors.neutral400,
+                    color: AppColors.textDisabled,
                   ),
                 ),
               ],
@@ -234,7 +237,7 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
             const SizedBox(width: 12),
             Builder(
               builder: (ctx) => IconButton(
-                icon: const Icon(Icons.history, color: AppColors.neutral600),
+                icon: const Icon(Icons.history, color: AppColors.textSecondary),
                 tooltip: 'Chat history',
                 onPressed: () => Scaffold.of(ctx).openEndDrawer(),
               ),
@@ -244,7 +247,7 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
       ),
       bottom: const PreferredSize(
         preferredSize: Size.fromHeight(1),
-        child: Divider(height: 1, color: AppColors.neutral100),
+        child: Divider(height: 1, color: AppColors.surface300),
       ),
     );
   }
@@ -252,9 +255,9 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
   Widget _buildInputRow(bool isLoading) {
     return Container(
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface100,
         border: Border(
-          top: BorderSide(color: AppColors.neutral100),
+          top: BorderSide(color: AppColors.surface300),
         ),
       ),
       padding: EdgeInsets.only(
@@ -271,9 +274,9 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
             child: Container(
               constraints: const BoxConstraints(minHeight: 44, maxHeight: 120),
               decoration: BoxDecoration(
-                color: AppColors.neutral50,
+                color: AppColors.surface200,
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: AppColors.neutral100),
+                border: Border.all(color: AppColors.surface300),
               ),
               child: TextField(
                 controller: _inputCtrl,
@@ -283,12 +286,12 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
                 maxLines: 4,
                 textCapitalization: TextCapitalization.sentences,
                 style: AppTypography.bodyMd.copyWith(
-                  color: AppColors.neutral800,
+                  color: AppColors.textPrimary,
                 ),
                 decoration: InputDecoration(
                   hintText: 'Ask Annapurna anything...',
                   hintStyle: AppTypography.bodyMd.copyWith(
-                    color: AppColors.neutral300,
+                    color: AppColors.textDisabled,
                   ),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 16,
@@ -309,8 +312,8 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                gradient: isLoading ? null : AppColors.saffronGradient,
-                color: isLoading ? AppColors.neutral100 : null,
+                gradient: isLoading ? null : AppColors.neonGradient,
+                color: isLoading ? AppColors.surface300 : null,
                 shape: BoxShape.circle,
                 boxShadow: isLoading
                     ? null
@@ -324,7 +327,7 @@ class _CoachScreenState extends ConsumerState<CoachScreen> {
               ),
               child: Icon(
                 Icons.arrow_upward_rounded,
-                color: isLoading ? AppColors.neutral300 : Colors.white,
+                color: isLoading ? AppColors.textDisabled : Colors.white,
                 size: 20,
               ),
             ),
@@ -368,7 +371,7 @@ class _MessageBubble extends StatelessWidget {
                   height: 28,
                   margin: const EdgeInsets.only(right: 8, bottom: 2),
                   decoration: const BoxDecoration(
-                    gradient: AppColors.saffronGradient,
+                    gradient: AppColors.neonGradient,
                     shape: BoxShape.circle,
                   ),
                   child: const Center(
@@ -377,7 +380,7 @@ class _MessageBubble extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: Colors.white,
+                        color: AppColors.surface100,
                       ),
                     ),
                   ),
@@ -392,7 +395,7 @@ class _MessageBubble extends StatelessWidget {
                   ),
                   decoration: isUser
                       ? const BoxDecoration(
-                          gradient: AppColors.saffronGradient,
+                          gradient: AppColors.neonGradient,
                           borderRadius: BorderRadius.only(
                             topLeft: Radius.circular(18),
                             topRight: Radius.circular(4),
@@ -408,14 +411,14 @@ class _MessageBubble extends StatelessWidget {
                           ],
                         )
                       : BoxDecoration(
-                          color: Colors.white,
+                          color: AppColors.surface100,
                           borderRadius: const BorderRadius.only(
                             topLeft: Radius.circular(4),
                             topRight: Radius.circular(18),
                             bottomLeft: Radius.circular(18),
                             bottomRight: Radius.circular(18),
                           ),
-                          border: Border.all(color: AppColors.neutral100),
+                          border: Border.all(color: AppColors.surface300),
                           boxShadow: const [
                             BoxShadow(
                               color: Color(0x0A000000),
@@ -427,7 +430,7 @@ class _MessageBubble extends StatelessWidget {
                   child: Text(
                     message.content,
                     style: AppTypography.bodyMd.copyWith(
-                      color: isUser ? Colors.white : AppColors.neutral800,
+                      color: isUser ? Colors.white : AppColors.textPrimary,
                       height: 1.5,
                     ),
                   ),
@@ -445,7 +448,7 @@ class _MessageBubble extends StatelessWidget {
             child: Text(
               DateFormat('h:mm a').format(message.createdAt),
               style: AppTypography.labelSm.copyWith(
-                color: AppColors.neutral400,
+                color: AppColors.textDisabled,
                 fontSize: 10,
               ),
             ),
@@ -497,14 +500,14 @@ class _SuggestionChips extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surface100,
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: AppColors.saffron300, width: 1.5),
+                border: Border.all(color: AppColors.neon300, width: 1.5),
               ),
               child: Text(
                 suggestion,
                 style: AppTypography.labelSm.copyWith(
-                  color: AppColors.saffron600,
+                  color: AppColors.neon600,
                   fontSize: 12,
                 ),
                 maxLines: 1,
@@ -539,7 +542,7 @@ class _TypingIndicator extends StatelessWidget {
             height: 28,
             margin: const EdgeInsets.only(right: 8, bottom: 2),
             decoration: const BoxDecoration(
-              gradient: AppColors.saffronGradient,
+              gradient: AppColors.neonGradient,
               shape: BoxShape.circle,
             ),
             child: const Center(
@@ -548,7 +551,7 @@ class _TypingIndicator extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: Colors.white,
+                  color: AppColors.surface100,
                 ),
               ),
             ),
@@ -557,14 +560,14 @@ class _TypingIndicator extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.surface100,
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(4),
                 topRight: Radius.circular(18),
                 bottomLeft: Radius.circular(18),
                 bottomRight: Radius.circular(18),
               ),
-              border: Border.all(color: AppColors.neutral100),
+              border: Border.all(color: AppColors.surface300),
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x0A000000),
@@ -581,7 +584,7 @@ class _TypingIndicator extends StatelessWidget {
                   height: 7,
                   margin: EdgeInsets.only(right: i < 2 ? 5 : 0),
                   decoration: const BoxDecoration(
-                    color: AppColors.saffron400,
+                    color: AppColors.neon400,
                     shape: BoxShape.circle,
                   ),
                 )
@@ -628,7 +631,7 @@ class _ConversationHistoryDrawer extends ConsumerWidget {
     final activeId = ref.watch(conversationIdProvider);
 
     return Drawer(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface0,
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -637,10 +640,10 @@ class _ConversationHistoryDrawer extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
               child: Row(
                 children: [
-                  Text('Chat History', style: AppTypography.headingMd),
+                  const Text('Chat History', style: AppTypography.headingMd),
                   const Spacer(),
                   IconButton(
-                    icon: const Icon(Icons.add_comment_outlined, color: AppColors.saffron500),
+                    icon: const Icon(Icons.add_comment_outlined, color: AppColors.neon500),
                     tooltip: 'New chat',
                     onPressed: onNewChat,
                   ),
@@ -651,9 +654,9 @@ class _ConversationHistoryDrawer extends ConsumerWidget {
             Expanded(
               child: historyAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(
+                error: (e, _) => const Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(20),
+                    padding: EdgeInsets.all(20),
                     child: Text('Could not load history', style: AppTypography.bodyMd),
                   ),
                 ),
@@ -667,7 +670,7 @@ class _ConversationHistoryDrawer extends ConsumerWidget {
                           const SizedBox(height: 8),
                           Text(
                             'No conversations yet',
-                            style: AppTypography.bodyMd.copyWith(color: AppColors.neutral400),
+                            style: AppTypography.bodyMd.copyWith(color: AppColors.textDisabled),
                           ),
                         ],
                       ),
@@ -682,14 +685,14 @@ class _ConversationHistoryDrawer extends ConsumerWidget {
                       final isActive = conv.id == activeId;
                       return ListTile(
                         selected: isActive,
-                        selectedTileColor: AppColors.saffron500.withValues(alpha: 0.08),
+                        selectedTileColor: AppColors.neon500.withValues(alpha: 0.08),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
                         title: Text(
                           conv.title ?? 'Untitled',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.labelMd.copyWith(
-                            color: isActive ? AppColors.saffron500 : AppColors.neutral800,
+                            color: isActive ? AppColors.neon500 : AppColors.textPrimary,
                           ),
                         ),
                         subtitle: conv.lastMessage != null
@@ -697,14 +700,14 @@ class _ConversationHistoryDrawer extends ConsumerWidget {
                                 conv.lastMessage!,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: AppTypography.bodySm.copyWith(color: AppColors.neutral400),
+                                style: AppTypography.bodySm.copyWith(color: AppColors.textDisabled),
                               )
                             : null,
                         trailing: conv.lastMessageAt != null
                             ? Text(
                                 _formatDate(conv.lastMessageAt!),
                                 style: AppTypography.bodySm.copyWith(
-                                  color: AppColors.neutral300,
+                                  color: AppColors.textDisabled,
                                   fontSize: 10,
                                 ),
                               )

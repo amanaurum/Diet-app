@@ -1,11 +1,43 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/typography.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../gamification/providers/gamification_provider.dart';
+import '../../meals/data/local_foods_db.dart';
 import '../models/recipe.dart';
 import '../providers/recipe_provider.dart';
+
+// ── Nutrition aggregation model ───────────────────────────────────────────────
+
+class RecipeNutrition {
+  final double totalCalories;
+  final double totalProtein;
+  final double totalCarbs;
+  final double totalFat;
+  final double totalFiber;
+  final int servings;
+
+  const RecipeNutrition({
+    required this.totalCalories,
+    required this.totalProtein,
+    required this.totalCarbs,
+    required this.totalFat,
+    required this.totalFiber,
+    required this.servings,
+  });
+
+  RecipeNutrition perServing() => RecipeNutrition(
+        totalCalories: servings > 0 ? totalCalories / servings : 0,
+        totalProtein:  servings > 0 ? totalProtein  / servings : 0,
+        totalCarbs:    servings > 0 ? totalCarbs    / servings : 0,
+        totalFat:      servings > 0 ? totalFat      / servings : 0,
+        totalFiber:    servings > 0 ? totalFiber    / servings : 0,
+        servings: 1,
+      );
+}
 
 // ── Local search providers (scoped to this route) ─────────────────────────────
 
@@ -134,6 +166,47 @@ class _RecipeBuilderScreenState extends ConsumerState<RecipeBuilderScreen> {
   double get _fibPerServing  =>
       _servings > 0 ? _totalFiber    / _servings : 0;
 
+  /// Calculates total recipe nutrition by using already-stored per-unit values
+  /// from each [RecipeIngredient]. If a future ingredient lacks stored macros
+  /// (all zeros), falls back to fuzzy-matching [LocalFoodsDb] by name so the
+  /// card still shows a sensible value when offline data is used.
+  RecipeNutrition _calculateNutrition() {
+    double calories = 0, protein = 0, carbs = 0, fat = 0, fiber = 0;
+
+    for (final ingredient in _ingredients) {
+      // Use stored per-unit macros scaled by quantity — accurate path.
+      if (ingredient.caloriesPerUnit > 0) {
+        calories += ingredient.totalCalories;
+        protein  += ingredient.totalProtein;
+        carbs    += ingredient.totalCarbs;
+        fat      += ingredient.totalFat;
+        fiber    += ingredient.totalFiber;
+      } else {
+        // Fallback: fuzzy-match ingredient name against local foods DB.
+        final matches = LocalFoodsDb.search(ingredient.foodName.toLowerCase());
+        if (matches.isNotEmpty) {
+          final food = matches.first;
+          // Quantity is in standard servings; servingSizeG gives us the gram weight.
+          final quantityG = food.standardServingSizeG * ingredient.quantity;
+          calories += food.caloriesPer100g * quantityG / 100;
+          protein  += food.proteinPer100g  * quantityG / 100;
+          carbs    += food.carbsPer100g    * quantityG / 100;
+          fat      += food.fatPer100g      * quantityG / 100;
+          fiber    += food.fiberPer100g    * quantityG / 100;
+        }
+      }
+    }
+
+    return RecipeNutrition(
+      totalCalories: calories,
+      totalProtein:  protein,
+      totalCarbs:    carbs,
+      totalFat:      fat,
+      totalFiber:    fiber,
+      servings:      _servings,
+    );
+  }
+
   // ── Ingredient sheet ──────────────────────────────────────────────────────
 
   void _openIngredientSearch() {
@@ -143,7 +216,7 @@ class _RecipeBuilderScreenState extends ConsumerState<RecipeBuilderScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface0,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -185,6 +258,7 @@ class _RecipeBuilderScreenState extends ConsumerState<RecipeBuilderScreen> {
           .saveRecipe(name, _servings, List.unmodifiable(_ingredients));
 
       if (mounted) {
+        unawaited(awardXP(ref, 'recipe_created', context: context));
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('"$name" saved successfully!'),
@@ -209,9 +283,9 @@ class _RecipeBuilderScreenState extends ConsumerState<RecipeBuilderScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface0,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface0,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
@@ -220,7 +294,7 @@ class _RecipeBuilderScreenState extends ConsumerState<RecipeBuilderScreen> {
         title: const Text('New Recipe', style: AppTypography.headingMd),
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: AppColors.neutral100),
+          child: Divider(height: 1, color: AppColors.surface300),
         ),
       ),
       // We use a Stack so the sticky nutrition preview + save button sit on top.
@@ -241,23 +315,23 @@ class _RecipeBuilderScreenState extends ConsumerState<RecipeBuilderScreen> {
                 decoration: InputDecoration(
                   hintText: 'e.g. Maa ki Dal, Palak Paneer',
                   hintStyle:
-                      AppTypography.bodyLg.copyWith(color: AppColors.neutral300),
+                      AppTypography.bodyLg.copyWith(color: AppColors.textDisabled),
                   contentPadding: const EdgeInsets.symmetric(
                       horizontal: 16, vertical: 14),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide:
-                        const BorderSide(color: AppColors.neutral200),
+                        const BorderSide(color: AppColors.surface400),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide:
-                        const BorderSide(color: AppColors.neutral200),
+                        const BorderSide(color: AppColors.surface400),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide: const BorderSide(
-                        color: AppColors.saffron500, width: 1.5),
+                        color: AppColors.neon500, width: 1.5),
                   ),
                 ),
               ),
@@ -268,9 +342,9 @@ class _RecipeBuilderScreenState extends ConsumerState<RecipeBuilderScreen> {
                 padding: const EdgeInsets.symmetric(
                     horizontal: 16, vertical: 14),
                 decoration: BoxDecoration(
-                  color: AppColors.neutral50,
+                  color: AppColors.surface200,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.neutral100),
+                  border: Border.all(color: AppColors.surface300),
                 ),
                 child: Row(
                   children: [
@@ -312,7 +386,7 @@ class _RecipeBuilderScreenState extends ConsumerState<RecipeBuilderScreen> {
                     Text(
                       '${_ingredients.length} added',
                       style: AppTypography.bodySm
-                          .copyWith(color: AppColors.neutral400),
+                          .copyWith(color: AppColors.textDisabled),
                     ),
                 ],
               ),
@@ -324,10 +398,10 @@ class _RecipeBuilderScreenState extends ConsumerState<RecipeBuilderScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   decoration: BoxDecoration(
-                    color: AppColors.saffron50,
+                    color: AppColors.surface100,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: AppColors.saffron300,
+                      color: AppColors.neon300,
                       style: BorderStyle.solid,
                     ),
                   ),
@@ -335,12 +409,12 @@ class _RecipeBuilderScreenState extends ConsumerState<RecipeBuilderScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       const Icon(Icons.add_circle_outline_rounded,
-                          color: AppColors.saffron500, size: 20),
+                          color: AppColors.neon500, size: 20),
                       const SizedBox(width: 8),
                       Text(
                         'Add Ingredient',
                         style: AppTypography.labelMd
-                            .copyWith(color: AppColors.saffron600),
+                            .copyWith(color: AppColors.neon600),
                       ),
                     ],
                   ),
@@ -356,7 +430,7 @@ class _RecipeBuilderScreenState extends ConsumerState<RecipeBuilderScreen> {
                     child: Text(
                       'No ingredients added yet.\nTap "Add Ingredient" to begin.',
                       style: AppTypography.bodyMd
-                          .copyWith(color: AppColors.neutral400),
+                          .copyWith(color: AppColors.textDisabled),
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -374,6 +448,12 @@ class _RecipeBuilderScreenState extends ConsumerState<RecipeBuilderScreen> {
                       ),
                   ],
                 ),
+
+              // ── Live Nutrition Summary Card ───────────────────────────────
+              if (_ingredients.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                _NutritionSummaryCard(nutrition: _calculateNutrition()),
+              ],
             ],
           ),
 
@@ -453,9 +533,9 @@ class _IngredientRow extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
           decoration: BoxDecoration(
-            color: AppColors.neutral50,
+            color: AppColors.surface200,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.neutral100),
+            border: Border.all(color: AppColors.surface300),
           ),
           child: Row(
             children: [
@@ -472,7 +552,7 @@ class _IngredientRow extends StatelessWidget {
                     Text(
                       '$quantityStr ${ingredient.unit}',
                       style: AppTypography.bodySm
-                          .copyWith(color: AppColors.neutral500),
+                          .copyWith(color: AppColors.textTertiary),
                     ),
                   ],
                 ),
@@ -483,7 +563,7 @@ class _IngredientRow extends StatelessWidget {
                   Text(
                     '${ingredient.totalCalories.round()} kcal',
                     style: AppTypography.labelSm
-                        .copyWith(color: AppColors.saffron600),
+                        .copyWith(color: AppColors.neon600),
                   ),
                   Text(
                     '${ingredient.totalProtein.toStringAsFixed(1)}g P',
@@ -494,10 +574,169 @@ class _IngredientRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               const Icon(Icons.drag_handle_rounded,
-                  size: 16, color: AppColors.neutral300),
+                  size: 16, color: AppColors.textDisabled),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+// ── Inline Nutrition Summary Card ────────────────────────────────────────────
+
+/// A live-updating GlassCard showing total and per-serving macros.
+/// Appears inside the scrollable ListView when at least one ingredient is added.
+class _NutritionSummaryCard extends StatelessWidget {
+  final RecipeNutrition nutrition;
+
+  const _NutritionSummaryCard({required this.nutrition});
+
+  @override
+  Widget build(BuildContext context) {
+    final perServing = nutrition.perServing();
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface200,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.neon300.withValues(alpha: 0.35)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x10000000),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text('Nutrition Summary', style: AppTypography.labelLg),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.neon500.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  'Per serving',
+                  style: AppTypography.bodySm.copyWith(color: AppColors.neon600, fontSize: 11),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // 2x2 macro grid
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            childAspectRatio: 2.8,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+            children: [
+              _MacroChip(
+                label: 'Calories',
+                total: '${nutrition.totalCalories.round()} kcal',
+                perServing: '${perServing.totalCalories.round()} kcal',
+                color: AppColors.neon500,
+                icon: Icons.local_fire_department_rounded,
+              ),
+              _MacroChip(
+                label: 'Protein',
+                total: '${nutrition.totalProtein.toStringAsFixed(1)}g',
+                perServing: '${perServing.totalProtein.toStringAsFixed(1)}g',
+                color: AppColors.leaf500,
+                icon: Icons.fitness_center_rounded,
+              ),
+              _MacroChip(
+                label: 'Carbs',
+                total: '${nutrition.totalCarbs.toStringAsFixed(1)}g',
+                perServing: '${perServing.totalCarbs.toStringAsFixed(1)}g',
+                color: AppColors.info500,
+                icon: Icons.grain_rounded,
+              ),
+              _MacroChip(
+                label: 'Fat',
+                total: '${nutrition.totalFat.toStringAsFixed(1)}g',
+                perServing: '${perServing.totalFat.toStringAsFixed(1)}g',
+                color: AppColors.turmeric500,
+                icon: Icons.opacity_rounded,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          // Fiber row (full-width)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF7C3AED).withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFF7C3AED).withValues(alpha: 0.2)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.spa_rounded, size: 14, color: Color(0xFF7C3AED)),
+                const SizedBox(width: 6),
+                Text('Fiber', style: AppTypography.bodySm.copyWith(color: const Color(0xFF7C3AED))),
+                const Spacer(),
+                Text(
+                  '${nutrition.totalFiber.toStringAsFixed(1)}g total  ·  ${perServing.totalFiber.toStringAsFixed(1)}g / serving',
+                  style: AppTypography.labelSm.copyWith(color: const Color(0xFF7C3AED)),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MacroChip extends StatelessWidget {
+  final String label;
+  final String total;
+  final String perServing;
+  final Color color;
+  final IconData icon;
+
+  const _MacroChip({
+    required this.label,
+    required this.total,
+    required this.perServing,
+    required this.color,
+    required this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(perServing, style: AppTypography.labelSm.copyWith(color: color, fontSize: 12)),
+                Text(label, style: AppTypography.bodySm.copyWith(color: AppColors.textTertiary, fontSize: 10)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -532,8 +771,8 @@ class _StickyNutritionPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.neutral100)),
+        color: AppColors.surface100,
+        border: Border(top: BorderSide(color: AppColors.surface300)),
         boxShadow: [
           BoxShadow(
             color: Color(0x12000000),
@@ -555,7 +794,7 @@ class _StickyNutritionPanel extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AppColors.saffron50,
+              color: AppColors.surface100,
               borderRadius: BorderRadius.circular(16),
             ),
             child: Column(
@@ -569,26 +808,26 @@ class _StickyNutritionPanel extends StatelessWidget {
                       children: [
                         Text('Total calories',
                             style: AppTypography.bodySm
-                                .copyWith(color: AppColors.neutral500)),
+                                .copyWith(color: AppColors.textTertiary)),
                         Text('$totalCalories kcal',
                             style: AppTypography.numericMd
-                                .copyWith(color: AppColors.saffron600)),
+                                .copyWith(color: AppColors.neon600)),
                       ],
                     ),
                     Container(
                       width: 1,
                       height: 36,
-                      color: AppColors.saffron200,
+                      color: AppColors.neon200,
                     ),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text('Per serving ($servings total)',
                             style: AppTypography.bodySm
-                                .copyWith(color: AppColors.neutral500)),
+                                .copyWith(color: AppColors.textTertiary)),
                         Text('$calPerServing kcal',
                             style: AppTypography.numericMd
-                                .copyWith(color: AppColors.saffron500)),
+                                .copyWith(color: AppColors.neon500)),
                       ],
                     ),
                   ],
@@ -627,8 +866,8 @@ class _StickyNutritionPanel extends StatelessWidget {
             child: ElevatedButton(
               onPressed: isSaving ? null : onSave,
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.saffron500,
-                disabledBackgroundColor: AppColors.neutral100,
+                backgroundColor: AppColors.neon500,
+                disabledBackgroundColor: AppColors.surface300,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(999),
@@ -641,7 +880,7 @@ class _StickyNutritionPanel extends StatelessWidget {
                       height: 22,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.5,
-                        color: Colors.white,
+                        color: AppColors.surface100,
                       ),
                     )
                   : const Text('Save Recipe', style: AppTypography.labelLg),
@@ -672,7 +911,7 @@ class _MiniMacro extends StatelessWidget {
               style: AppTypography.labelMd.copyWith(color: color)),
           Text(label,
               style: AppTypography.bodySm
-                  .copyWith(color: AppColors.neutral500)),
+                  .copyWith(color: AppColors.textTertiary)),
         ],
       );
 }
@@ -714,7 +953,7 @@ class _IngredientSearchSheetState
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: AppColors.neutral200,
+                color: AppColors.surface400,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -736,26 +975,26 @@ class _IngredientSearchSheetState
               style: AppTypography.bodyMd,
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search_rounded,
-                    color: AppColors.neutral400, size: 20),
+                    color: AppColors.textDisabled, size: 20),
                 hintText: 'Search dal, roti, paneer...',
                 hintStyle: AppTypography.bodyMd
-                    .copyWith(color: AppColors.neutral300),
+                    .copyWith(color: AppColors.textDisabled),
                 contentPadding: const EdgeInsets.symmetric(
                     horizontal: 16, vertical: 12),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide:
-                      const BorderSide(color: AppColors.neutral200),
+                      const BorderSide(color: AppColors.surface400),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide:
-                      const BorderSide(color: AppColors.neutral200),
+                      const BorderSide(color: AppColors.surface400),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: const BorderSide(
-                      color: AppColors.saffron500, width: 1.5),
+                      color: AppColors.neon500, width: 1.5),
                 ),
               ),
               onChanged: (v) {
@@ -765,13 +1004,13 @@ class _IngredientSearchSheetState
             ),
           ),
           const SizedBox(height: 8),
-          const Divider(height: 1, color: AppColors.neutral100),
+          const Divider(height: 1, color: AppColors.surface300),
           // Results
           Expanded(
             child: resultsAsync.when(
               loading: () => const Center(
                 child: CircularProgressIndicator(
-                    color: AppColors.saffron500),
+                    color: AppColors.neon500),
               ),
               error: (_, __) => const Center(
                 child: Text('Search failed. Try again.',
@@ -800,7 +1039,7 @@ class _IngredientSearchSheetState
                           Text(
                             'Try searching in English e.g. "dal", "roti"',
                             style: AppTypography.bodyMd.copyWith(
-                                color: AppColors.neutral500),
+                                color: AppColors.textTertiary),
                             textAlign: TextAlign.center,
                           ),
                         ],
@@ -814,7 +1053,7 @@ class _IngredientSearchSheetState
                   separatorBuilder: (_, __) => const Divider(
                       height: 1,
                       indent: 64,
-                      color: AppColors.neutral100),
+                      color: AppColors.surface300),
                   itemBuilder: (_, i) => _SearchResultRow(
                     food: foods[i],
                     onTap: () =>
@@ -834,7 +1073,7 @@ class _IngredientSearchSheetState
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface0,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -883,9 +1122,9 @@ class _SearchHint extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(
                       horizontal: 12, vertical: 7),
                   decoration: BoxDecoration(
-                    color: AppColors.neutral50,
+                    color: AppColors.surface200,
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: AppColors.neutral200),
+                    border: Border.all(color: AppColors.surface400),
                   ),
                   child: Text(s, style: AppTypography.labelMd),
                 ),
@@ -919,7 +1158,7 @@ class _SearchResultRow extends StatelessWidget {
         width: 44,
         height: 44,
         decoration: BoxDecoration(
-          color: AppColors.saffron50,
+          color: AppColors.surface100,
           borderRadius: BorderRadius.circular(10),
         ),
         child: const Center(
@@ -931,7 +1170,7 @@ class _SearchResultRow extends StatelessWidget {
       subtitle: Text(
         '1 ${food.unit}',
         style: AppTypography.bodySm
-            .copyWith(color: AppColors.neutral500),
+            .copyWith(color: AppColors.textTertiary),
       ),
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -940,7 +1179,7 @@ class _SearchResultRow extends StatelessWidget {
           Text(
             '${food.caloriesPerServing.round()} kcal',
             style: AppTypography.labelSm
-                .copyWith(color: AppColors.saffron600),
+                .copyWith(color: AppColors.neon600),
           ),
           Text(
             '${food.proteinPerServing.toStringAsFixed(1)}g P',
@@ -1007,7 +1246,7 @@ class _QuantityPickerSheetState
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: AppColors.neutral200,
+                color: AppColors.surface400,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -1019,7 +1258,7 @@ class _QuantityPickerSheetState
             '1 ${widget.food.unit} = '
             '${widget.food.caloriesPerServing.round()} kcal',
             style: AppTypography.bodySm
-                .copyWith(color: AppColors.neutral500),
+                .copyWith(color: AppColors.textTertiary),
           ),
           const SizedBox(height: 24),
 
@@ -1032,7 +1271,7 @@ class _QuantityPickerSheetState
               Text(
                 '$qStr ${widget.food.unit}',
                 style: AppTypography.labelLg
-                    .copyWith(color: AppColors.saffron600),
+                    .copyWith(color: AppColors.neon600),
               ),
             ],
           ),
@@ -1041,12 +1280,12 @@ class _QuantityPickerSheetState
           // Slider 0.5 → 10 in 0.5 steps
           SliderTheme(
             data: SliderTheme.of(context).copyWith(
-              activeTrackColor: AppColors.saffron500,
-              inactiveTrackColor: AppColors.saffron200,
-              thumbColor: AppColors.saffron500,
+              activeTrackColor: AppColors.neon500,
+              inactiveTrackColor: AppColors.neon200,
+              thumbColor: AppColors.neon500,
               overlayColor:
-                  AppColors.saffron500.withValues(alpha: 0.15),
-              valueIndicatorColor: AppColors.saffron500,
+                  AppColors.neon500.withValues(alpha: 0.15),
+              valueIndicatorColor: AppColors.neon500,
               showValueIndicator: ShowValueIndicator.onDrag,
               valueIndicatorTextStyle: AppTypography.labelSm
                   .copyWith(color: Colors.white),
@@ -1077,7 +1316,7 @@ class _QuantityPickerSheetState
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.saffron50,
+              color: AppColors.surface100,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -1129,7 +1368,7 @@ class _QuantityPickerSheetState
                 );
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.saffron500,
+                backgroundColor: AppColors.neon500,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(999),
@@ -1167,13 +1406,13 @@ class _NutCell extends StatelessWidget {
             value,
             style: AppTypography.numericMd.copyWith(
               fontSize: 14,
-              color: color ?? AppColors.neutral900,
+              color: color ?? AppColors.textPrimary,
             ),
           ),
           Text(
             label,
             style: AppTypography.bodySm
-                .copyWith(color: AppColors.neutral500),
+                .copyWith(color: AppColors.textTertiary),
           ),
         ],
       );
@@ -1205,16 +1444,16 @@ class _StepBtn extends StatelessWidget {
         width: 36,
         height: 36,
         decoration: BoxDecoration(
-          color: enabled ? AppColors.saffron50 : AppColors.neutral100,
+          color: enabled ? AppColors.surface100 : AppColors.surface300,
           shape: BoxShape.circle,
           border: Border.all(
-            color: enabled ? AppColors.saffron300 : AppColors.neutral200,
+            color: enabled ? AppColors.neon300 : AppColors.surface400,
           ),
         ),
         child: Icon(
           icon,
           size: 18,
-          color: enabled ? AppColors.saffron500 : AppColors.neutral300,
+          color: enabled ? AppColors.neon500 : AppColors.textDisabled,
         ),
       ),
     );

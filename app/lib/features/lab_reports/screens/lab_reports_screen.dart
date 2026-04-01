@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/typography.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../gamification/providers/gamification_provider.dart';
 
 // ── Provider ──────────────────────────────────────────────────────────────────
 
@@ -43,14 +45,14 @@ class _LabReportsScreenState extends ConsumerState<LabReportsScreen> {
     final reportsAsync = ref.watch(labReportsProvider);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface0,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface0,
         elevation: 0,
-        title: Text('Lab Reports', style: AppTypography.headingLg),
+        title: const Text('Lab Reports', style: AppTypography.headingLg),
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: AppColors.neutral100),
+          child: Divider(height: 1, color: AppColors.surface300),
         ),
       ),
       body: reportsAsync.when(
@@ -59,8 +61,8 @@ class _LabReportsScreenState extends ConsumerState<LabReportsScreen> {
           uploading: _uploading,
           onUpload: _uploadReport,
         ),
-        loading: () => const Center(child: CircularProgressIndicator(color: AppColors.saffron500)),
-        error: (_, __) => Center(child: Text('Could not load reports', style: AppTypography.bodyMd)),
+        loading: () => const Center(child: CircularProgressIndicator(color: AppColors.neon500)),
+        error: (_, __) => const Center(child: Text('Could not load reports', style: AppTypography.bodyMd)),
       ),
     );
   }
@@ -97,6 +99,7 @@ class _LabReportsScreenState extends ConsumerState<LabReportsScreen> {
       if (mounted) {
         setState(() => _uploading = false);
         ref.invalidate(labReportsProvider);
+        unawaited(awardXP(ref, 'lab_report_uploaded', context: context));
         if (response.data != null) {
           _showReportResult(context, response.data as Map<String, dynamic>);
         }
@@ -105,7 +108,7 @@ class _LabReportsScreenState extends ConsumerState<LabReportsScreen> {
       if (mounted) {
         setState(() => _uploading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          const SnackBar(
             content: Text('Upload failed. Make sure the backend is running.'),
             backgroundColor: AppColors.error500,
           ),
@@ -148,7 +151,7 @@ class _Body extends StatelessWidget {
         if (reports.isEmpty) ...[
           _EmptyState(),
         ] else ...[
-          Text('Previous Reports', style: AppTypography.headingMd),
+          const Text('Previous Reports', style: AppTypography.headingMd),
           const SizedBox(height: 12),
           ...reports.map((r) => _ReportCard(report: r)),
         ],
@@ -192,12 +195,12 @@ class _UploadCard extends StatelessWidget {
                 children: [
                   const Text('🔬', style: TextStyle(fontSize: 48)),
                   const SizedBox(height: 12),
-                  Text('Upload Blood Report PDF', style: AppTypography.headingMd),
+                  const Text('Upload Blood Report PDF', style: AppTypography.headingMd),
                   const SizedBox(height: 6),
                   Text(
                     'We\'ll extract Vitamin D, B12, HbA1c, TSH, ferritin and more, '
                     'then recommend foods to address any deficiencies.',
-                    style: AppTypography.bodyMd.copyWith(color: AppColors.neutral600),
+                    style: AppTypography.bodyMd.copyWith(color: AppColors.textSecondary),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 16),
@@ -210,7 +213,7 @@ class _UploadCard extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.upload_file_rounded, color: Colors.white, size: 18),
+                        const Icon(Icons.upload_file_rounded, color: AppColors.surface100, size: 18),
                         const SizedBox(width: 8),
                         Text('Select PDF', style: AppTypography.labelMd.copyWith(color: Colors.white)),
                       ],
@@ -219,7 +222,7 @@ class _UploadCard extends StatelessWidget {
                   const SizedBox(height: 12),
                   Text(
                     'Powered by Claude AI · Reports are private and only visible to you',
-                    style: AppTypography.bodySm.copyWith(color: AppColors.neutral400),
+                    style: AppTypography.bodySm.copyWith(color: AppColors.textDisabled),
                     textAlign: TextAlign.center,
                   ),
                 ],
@@ -245,9 +248,9 @@ class _ReportCard extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surface100,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.neutral100),
+          border: Border.all(color: AppColors.surface300),
           boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 8, offset: const Offset(0, 2))],
         ),
         child: Column(
@@ -260,8 +263,8 @@ class _ReportCard extends StatelessWidget {
                 Expanded(child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Blood Report', style: AppTypography.labelMd),
-                    Text(date, style: AppTypography.bodySm.copyWith(color: AppColors.neutral400)),
+                    const Text('Blood Report', style: AppTypography.labelMd),
+                    Text(date, style: AppTypography.bodySm.copyWith(color: AppColors.textDisabled)),
                   ],
                 )),
                 if (deficiencies.isNotEmpty)
@@ -334,13 +337,13 @@ class _ReportDetailSheet extends StatelessWidget {
           const SizedBox(height: 12),
           Center(child: Container(
             width: 40, height: 4,
-            decoration: BoxDecoration(color: AppColors.neutral200, borderRadius: BorderRadius.circular(2)),
+            decoration: BoxDecoration(color: AppColors.surface400, borderRadius: BorderRadius.circular(2)),
           )),
           const SizedBox(height: 20),
-          Row(
+          const Row(
             children: [
-              const Text('🩺', style: TextStyle(fontSize: 32)),
-              const SizedBox(width: 12),
+              Text('🩺', style: TextStyle(fontSize: 32)),
+              SizedBox(width: 12),
               Text('Blood Report Analysis', style: AppTypography.headingMd),
             ],
           ),
@@ -348,7 +351,7 @@ class _ReportDetailSheet extends StatelessWidget {
 
           // Markers grid
           if (markers.isNotEmpty) ...[
-            Text('Test Results', style: AppTypography.headingMd),
+            const Text('Test Results', style: AppTypography.headingMd),
             const SizedBox(height: 12),
             ...markers.entries.map((e) => _MarkerRow(name: e.key, data: e.value as Map<String, dynamic>? ?? {})),
             const SizedBox(height: 20),
@@ -381,7 +384,7 @@ class _ReportDetailSheet extends StatelessWidget {
 
           // Recommendations
           if (recommendations.isNotEmpty) ...[
-            Text('🥗 Food Recommendations', style: AppTypography.headingMd),
+            const Text('🥗 Food Recommendations', style: AppTypography.headingMd),
             const SizedBox(height: 12),
             ...recommendations.asMap().entries.map((e) => Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -397,8 +400,8 @@ class _ReportDetailSheet extends StatelessWidget {
                   children: [
                     Container(
                       width: 24, height: 24,
-                      decoration: BoxDecoration(color: AppColors.leaf500, shape: BoxShape.circle),
-                      child: Center(child: Text('${e.key + 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700))),
+                      decoration: const BoxDecoration(color: AppColors.leaf500, shape: BoxShape.circle),
+                      child: Center(child: Text('${e.key + 1}', style: const TextStyle(color: AppColors.surface100, fontSize: 12, fontWeight: FontWeight.w700))),
                     ),
                     const SizedBox(width: 10),
                     Expanded(child: Text(e.value, style: AppTypography.bodyMd)),
@@ -440,7 +443,7 @@ class _MarkerRow extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.neutral50,
+        color: AppColors.surface200,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: statusColor.withValues(alpha: 0.2)),
       ),
@@ -454,7 +457,7 @@ class _MarkerRow extends StatelessWidget {
             children: [
               Text('$value $unit', style: AppTypography.labelMd.copyWith(color: statusColor)),
               if (range.isNotEmpty)
-                Text('Normal: $range', style: AppTypography.bodySm.copyWith(color: AppColors.neutral400)),
+                Text('Normal: $range', style: AppTypography.bodySm.copyWith(color: AppColors.textDisabled)),
             ],
           ),
         ],
@@ -481,11 +484,11 @@ class _EmptyState extends StatelessWidget {
         children: [
           const Text('🔬', style: TextStyle(fontSize: 56)),
           const SizedBox(height: 16),
-          Text('No reports uploaded', style: AppTypography.headingMd),
+          const Text('No reports uploaded', style: AppTypography.headingMd),
           const SizedBox(height: 8),
           Text(
             'Upload your blood report PDF and our AI will extract key markers, identify deficiencies, and suggest foods to fix them.',
-            style: AppTypography.bodyMd.copyWith(color: AppColors.neutral500),
+            style: AppTypography.bodyMd.copyWith(color: AppColors.textTertiary),
             textAlign: TextAlign.center,
           ),
         ],
